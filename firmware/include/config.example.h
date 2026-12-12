@@ -39,3 +39,8 @@
 // Test build only (UART link to the PC simulator, no WLAN): queue a set command
 // automatically after this time to exercise the apply path. 0 = off.
 #define TEST_AUTOSET_AT_MS 0
+
+// Modbus TCP server for the combined Loxone Modbus template (port 502).
+// Modbus has no authentication: only these IPs may connect (comma separated, e.g. your Miniserver).
+#define MODBUS_ENABLE 0
+#define MODBUS_ALLOWED_IP ""

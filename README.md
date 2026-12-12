@@ -83,9 +83,37 @@ Numeric fields in `/api/status` for home automation systems:
 
 Temperatures in `controls` and sensor `s00` (room temperature, to be confirmed) are in tenths of a degree. 1024 means no room sensor.
 
+## Modbus TCP (optional)
+
+Set `MODBUS_ENABLE 1` and `MODBUS_ALLOWED_IP` (for example the IP of your Miniserver, several IPs separated by commas) in `config.h`. The bridge then also runs a Modbus TCP server on port 502. Modbus has no authentication, so connections from other addresses are refused.
+
+| Input registers (FC4) | Holding registers (FC3/6/16) | Coils (FC1/5) |
+|---|---|---|
+| 0 ready | 0 heatingPower % | 0 stove ON (write 1 = pulse) |
+| 1 linkOk | 1 targetTemperature °C | 1 stove OFF (write 1 = pulse) |
+| 2 setBusy | 2 setBackTemperature °C | 2 heatingTimesActiveForComfort |
+| 3 setResultCode | 3 operatingMode | 3 frostProtectionActive |
+| 4 lastStoveMsgAgoS | 4 frostProtectionTemperature °C | |
+| 5 onOff | | |
+| 6 operatingMode | | |
+| 7 heatingPower % | | |
+| 8 targetTemperature (tenths of °C) | | |
+| 9 setBackTemperature (tenths of °C) | | |
+| 10 heatingTimesActiveForComfort | | |
+| 11 frostProtectionActive | | |
+| 12 frostProtectionTemperature (tenths of °C) | | |
+| 13 room temperature (tenths of °C) | | |
+
+Discrete inputs (FC2): 0 ready, 1 linkOk, 2 setBusy, 3 onOff, 4 heatingTimesActive, 5 frostProtectionActive. Writes outside the allowed range answer with exception 3, writes while the bridge is not ready with exception 6.
+
 ## Loxone
 
-`loxone/en` and `loxone/de` contain a virtual output (commands) and a virtual HTTP input (status) template.
+Two ways:
+
+- **Modbus (one device):** `MB_…xml` contains all sensors and actuators in a single template. Add a Modbus server in Loxone Config (bridge IP, port 502) and import the template below it. The actuator entries of this template are not yet confirmed in Loxone Config.
+- **HTTP (two devices):** a virtual output (commands) and a virtual HTTP input (status) template, described below.
+
+`loxone/en` and `loxone/de` contain the templates.
 
 1. Loxone Config → Virtual Outputs → Predefined devices → Import template → `VO_…xml`
 2. Virtual Inputs → Import template → `VIU_…xml`

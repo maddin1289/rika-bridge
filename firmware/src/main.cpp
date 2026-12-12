@@ -1075,6 +1075,260 @@ static void pageRoot() {
   server.send(200, "text/html", h);
 }
 
+// ---------------------------------------------------------------------------
+// Modbus TCP server (optional, for one combined Loxone Modbus template)
+// Modbus has no authentication: connections are accepted from MODBUS_ALLOWED_IP only.
+//
+// Input registers (FC4)        Discrete inputs (FC2)     Holding registers (FC3/6/16)   Coils (FC1/5)
+//  0 ready                      0 ready                   0 heatingPower %               0 stove ON  (write 1 = pulse)
+//  1 linkOk                     1 linkOk                  1 targetTemperature degC       1 stove OFF (write 1 = pulse)
+//  2 setBusy                    2 setBusy                 2 setBackTemperature degC      2 heatingTimesActiveForComfort
+//  3 setResultCode              3 onOff                   3 operatingMode                3 frostProtectionActive
+//  4 lastStoveMsgAgoS           4 heatingTimesActive      4 frostProtectionTemp. degC
+//  5 onOff                      5 frostProtectionActive
+//  6 operatingMode
+//  7 heatingPower %
+//  8 targetTemperature   (tenths of degC)
+//  9 setBackTemperature  (tenths of degC)
+// 10 heatingTimesActiveForComfort
+// 11 frostProtectionActive
+// 12 frostProtectionTemperature (tenths of degC)
+// 13 room temperature s00 (tenths of degC, 1024 = no sensor)
+// ---------------------------------------------------------------------------
+#ifndef MODBUS_ENABLE
+#define MODBUS_ENABLE 0
+#endif
+#ifndef MODBUS_PORT
+#define MODBUS_PORT 502
+#endif
+#ifndef MODBUS_ALLOWED_IP
+#define MODBUS_ALLOWED_IP ""
+#endif
+
+#if MODBUS_ENABLE
+#if !defined(BRIDGE_ALLOW_NO_KEY)
+static_assert(sizeof(MODBUS_ALLOWED_IP) > 1,
+              "Set MODBUS_ALLOWED_IP (IP of your Miniserver) in include/config.h or build with -DBRIDGE_ALLOW_NO_KEY");
+#endif
+
+static WiFiServer mbServer(MODBUS_PORT);
+static WiFiClient mbClient;
+static uint8_t mbBuf[300];
+static size_t mbLen = 0;
+static uint32_t mbLastMs = 0;
+
+static const int MB_NUM_INPUT = 14, MB_NUM_DISCRETE = 6, MB_NUM_HOLDING = 5, MB_NUM_COILS = 4;
+static const char *const MB_HOLDING[MB_NUM_HOLDING] = {
+    "heatingPower", "targetTemperature", "setBackTemperature", "operatingMode", "frostProtectionTemperature"};
+
+static bool mbReady() { return state == ST_RUN && controlsComplete() && stoveFresh(); }
+static uint16_t mbU16(long v) { return v < 0 ? 0 : (v > 65535 ? 65535 : (uint16_t)v); }
+static long mbCtrl(const char *name) {
+  int i = controlIndex(name);
+  return (i >= 0 && ctrlSeen[i]) ? ctrlVal[i] : 0;
+}
+static const SettableControl *mbSettable(const char *name) {
+  for (const auto &s : SETTABLE)
+    if (strcmp(s.name, name) == 0) return &s;
+  return nullptr;
+}
+
+static uint16_t mbInputReg(int a) {
+  switch (a) {
+    case 0: return mbReady() ? 1 : 0;
+    case 1: return linkUp() ? 1 : 0;
+    case 2: return (setPending || verifyPending) ? 1 : 0;
+    case 3: return (uint16_t)setResultCode();
+    case 4: return mbU16((long)((millis() - lastStoveMsgMs) / 1000));
+    case 5: return mbU16(mbCtrl("onOff"));
+    case 6: return mbU16(mbCtrl("operatingMode"));
+    case 7: return mbU16(mbCtrl("heatingPower"));
+    case 8: return mbU16(mbCtrl("targetTemperature"));
+    case 9: return mbU16(mbCtrl("setBackTemperature"));
+    case 10: return mbU16(mbCtrl("heatingTimesActiveForComfort"));
+    case 11: return mbU16(mbCtrl("frostProtectionActive"));
+    case 12: return mbU16(mbCtrl("frostProtectionTemperature"));
+    case 13: return sensSeen[0] ? mbU16(sensVal[0]) : 1024;
+  }
+  return 0;
+}
+static bool mbDiscrete(int a) {
+  switch (a) {
+    case 0: return mbReady();
+    case 1: return linkUp();
+    case 2: return setPending || verifyPending;
+    case 3: return mbCtrl("onOff") != 0;
+    case 4: return mbCtrl("heatingTimesActiveForComfort") != 0;
+    case 5: return mbCtrl("frostProtectionActive") != 0;
+  }
+  return false;
+}
+static uint16_t mbHoldingReg(int a) {
+  const SettableControl *sc = mbSettable(MB_HOLDING[a]);
+  return mbU16(mbCtrl(MB_HOLDING[a]) / (sc ? sc->scale : 1));
+}
+static bool mbCoil(int a) {
+  if (a == 2) return mbCtrl("heatingTimesActiveForComfort") != 0;
+  if (a == 3) return mbCtrl("frostProtectionActive") != 0;
+  return false;  // 0 and 1 are pulses
+}
+
+// returns 0 or a Modbus exception code
+static uint8_t mbCheck(const char *name, long v) {
+  const SettableControl *sc = mbSettable(name);
+  if (!sc) return 2;
+  if (v < sc->minApi || v > sc->maxApi) return 3;
+  return 0;
+}
+static void mbQueue(const char *name, long v, bool &started) {
+  const SettableControl *sc = mbSettable(name);
+  if (!started) {
+    beginSet();
+    started = true;
+  }
+  queueSet(controlIndex(name), v * sc->scale);
+  setPending = true;
+  setQueuedMs = millis();
+  lastSetResult = "eingereiht";
+}
+
+static void mbSend(const uint8_t *req, const uint8_t *pdu, size_t pduLen) {
+  uint8_t out[270];
+  out[0] = req[0];
+  out[1] = req[1];
+  out[2] = 0;
+  out[3] = 0;
+  out[4] = (uint8_t)((pduLen + 1) >> 8);
+  out[5] = (uint8_t)((pduLen + 1) & 0xff);
+  out[6] = req[6];
+  memcpy(out + 7, pdu, pduLen);
+  mbClient.write(out, 7 + pduLen);
+}
+static void mbException(const uint8_t *req, uint8_t code) {
+  uint8_t pdu[2] = {(uint8_t)(req[7] | 0x80), code};
+  mbSend(req, pdu, 2);
+}
+
+static void mbHandle(const uint8_t *req, size_t pduLen) {
+  const uint8_t *p = req + 7;
+  uint8_t fc = p[0];
+  uint8_t pdu[260];
+  if (!(fc >= 1 && fc <= 6) && fc != 16) return mbException(req, 1);  // illegal function
+  if (pduLen < 5) return mbException(req, 3);
+  int addr = (p[1] << 8) | p[2];
+  int val = (p[3] << 8) | p[4];
+
+  if (fc == 1 || fc == 2) {
+    int n = fc == 1 ? MB_NUM_COILS : MB_NUM_DISCRETE;
+    if (val < 1 || val > 2000) return mbException(req, 3);
+    if (addr + val > n) return mbException(req, 2);
+    int bytes = (val + 7) / 8;
+    pdu[0] = fc;
+    pdu[1] = (uint8_t)bytes;
+    memset(pdu + 2, 0, bytes);
+    for (int k = 0; k < val; k++)
+      if (fc == 1 ? mbCoil(addr + k) : mbDiscrete(addr + k)) pdu[2 + k / 8] |= (uint8_t)(1 << (k % 8));
+    return mbSend(req, pdu, 2 + bytes);
+  }
+  if (fc == 3 || fc == 4) {
+    int n = fc == 3 ? MB_NUM_HOLDING : MB_NUM_INPUT;
+    if (val < 1 || val > 125) return mbException(req, 3);
+    if (addr + val > n) return mbException(req, 2);
+    pdu[0] = fc;
+    pdu[1] = (uint8_t)(val * 2);
+    for (int k = 0; k < val; k++) {
+      uint16_t r = fc == 3 ? mbHoldingReg(addr + k) : mbInputReg(addr + k);
+      pdu[2 + 2 * k] = (uint8_t)(r >> 8);
+      pdu[3 + 2 * k] = (uint8_t)(r & 0xff);
+    }
+    return mbSend(req, pdu, 2 + val * 2);
+  }
+  if (fc == 5) {  // write single coil
+    if (addr >= MB_NUM_COILS) return mbException(req, 2);
+    if (val != 0xFF00 && val != 0x0000) return mbException(req, 3);
+    bool on = val == 0xFF00;
+    bool act = on || addr >= 2;  // pulses: writing 0 does nothing
+    if (act) {
+      if (!mbReady()) return mbException(req, 6);
+      bool started = false;
+      if (addr == 0) mbQueue("onOff", 1, started);
+      else if (addr == 1) mbQueue("onOff", 0, started);
+      else if (addr == 2) mbQueue("heatingTimesActiveForComfort", on ? 1 : 0, started);
+      else mbQueue("frostProtectionActive", on ? 1 : 0, started);
+      logLine("Schaltbefehl per Modbus eingereiht (Coil " + String(addr) + ")");
+    }
+    return mbSend(req, p, 5);  // echo
+  }
+  if (fc == 6) {  // write single register
+    if (addr >= MB_NUM_HOLDING) return mbException(req, 2);
+    uint8_t e = mbCheck(MB_HOLDING[addr], val);
+    if (e) return mbException(req, e);
+    if (!mbReady()) return mbException(req, 6);
+    bool started = false;
+    mbQueue(MB_HOLDING[addr], val, started);
+    logLine("Schaltbefehl per Modbus eingereiht (Register " + String(addr) + ")");
+    return mbSend(req, p, 5);  // echo
+  }
+  if (fc == 16) {  // write multiple registers
+    if (pduLen < 6) return mbException(req, 3);
+    int bytes = p[5];
+    if (val < 1 || val > 100 || bytes != val * 2 || pduLen < (size_t)(6 + bytes)) return mbException(req, 3);
+    if (addr + val > MB_NUM_HOLDING) return mbException(req, 2);
+    for (int k = 0; k < val; k++) {
+      uint8_t e = mbCheck(MB_HOLDING[addr + k], (p[6 + 2 * k] << 8) | p[7 + 2 * k]);
+      if (e) return mbException(req, e);
+    }
+    if (!mbReady()) return mbException(req, 6);
+    bool started = false;
+    for (int k = 0; k < val; k++) mbQueue(MB_HOLDING[addr + k], (p[6 + 2 * k] << 8) | p[7 + 2 * k], started);
+    logLine("Schaltbefehl per Modbus eingereiht (" + String(val) + " Register)");
+    return mbSend(req, p, 5);
+  }
+  mbException(req, 1);  // illegal function
+}
+
+static void modbusLoop() {
+  if (mbServer.hasClient()) {
+    WiFiClient c = mbServer.accept();
+    // MODBUS_ALLOWED_IP may hold several addresses separated by commas
+    bool allowed = sizeof(MODBUS_ALLOWED_IP) <= 1 ||
+                   ("," + String(MODBUS_ALLOWED_IP) + ",").indexOf("," + c.remoteIP().toString() + ",") >= 0;
+    if (!allowed) {
+      logLine("Modbus: Verbindung von " + c.remoteIP().toString() + " abgelehnt");
+      c.stop();
+    } else {
+      if (mbClient) mbClient.stop();
+      mbClient = c;
+      mbClient.setNoDelay(true);
+      mbLen = 0;
+      mbLastMs = millis();
+    }
+  }
+  if (!mbClient) return;
+  if (!mbClient.connected() || millis() - mbLastMs > 120000) {
+    mbClient.stop();
+    mbLen = 0;
+    return;
+  }
+  while (mbClient.available() && mbLen < sizeof(mbBuf)) {
+    mbBuf[mbLen++] = (uint8_t)mbClient.read();
+    mbLastMs = millis();
+  }
+  while (mbLen >= 7) {
+    size_t len = ((size_t)mbBuf[4] << 8) | mbBuf[5];  // unit id + PDU
+    if (mbBuf[2] || mbBuf[3] || len < 2 || len > 254) {  // not Modbus TCP
+      mbClient.stop();
+      mbLen = 0;
+      return;
+    }
+    if (mbLen < 6 + len) break;
+    mbHandle(mbBuf, len - 1);
+    memmove(mbBuf, mbBuf + 6 + len, mbLen - 6 - len);
+    mbLen -= 6 + len;
+  }
+}
+#endif  // MODBUS_ENABLE
+
 #if defined(BRIDGE_UART_TEST)
 // test build: exercise the apply path without WLAN/HTTP
 static void testAutoSet() {
@@ -1122,6 +1376,9 @@ void setup() {
   server.on("/api/set", apiSet);
   server.on("/api/log", apiLog);
   server.begin();
+#if MODBUS_ENABLE
+  mbServer.begin();
+#endif
   setState(ST_WAIT_LINK);
 }
 
@@ -1133,5 +1390,8 @@ void loop() {
   testAutoSet();
 #endif
   server.handleClient();
+#if MODBUS_ENABLE
+  modbusLoop();
+#endif
   delay(1);
 }
