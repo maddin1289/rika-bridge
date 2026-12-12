@@ -1,3 +1,5 @@
+**English** | [Deutsch](README.de.md)
+
 # RIKA Bridge (unofficial)
 
 Control an RIKA DOMO pellet stove from your own network, without the RIKA cloud.
@@ -138,7 +140,11 @@ HTTP variant (needs `HTTP_API_ENABLE 1`):
 2. Virtual Inputs → Import template → `VIU_…xml`
 3. In each device's address, replace `BRIDGE_IP` and the key placeholder with your values. The key is entered only once per device.
 
-Use "Stove ON" and "Stove OFF" as pulses only, so that a Miniserver restart can never switch the stove off.
+Notes:
+
+- Use "Stove ON" and "Stove OFF" as pulses only, so that a Miniserver restart can never switch the stove off.
+- Loxone only polls Modbus sensors that are used in the program.
+- For "Set operating mode", 0 is a valid value (manual). Connect this actuator only to a block that keeps its value across a restart.
 
 ## Testing without a stove
 
