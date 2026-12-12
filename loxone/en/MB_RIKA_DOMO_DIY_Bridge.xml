@@ -15,7 +15,7 @@
 	<ModbusCmd Title="Frost protection active" Comment="" ModbusAddress="11" ModbusCmd="4" ModbusDataType="1" ModbusPollingCycle="10" Unit="&lt;v&gt;" Analog="true" Sensor="true"/>
 	<ModbusCmd Title="Frost protection temperature" Comment="" ModbusAddress="12" ModbusCmd="4" ModbusDataType="1" ModbusPollingCycle="10" Unit="&lt;v.1&gt; °C" Analog="true" Sensor="true" SourceValLow="10" SourceValHigh="100" DestValLow="1" DestValHigh="10"/>
 	<ModbusCmd Title="Room temperature" Comment="102.4 = no room sensor" ModbusAddress="13" ModbusCmd="4" ModbusDataType="1" ModbusPollingCycle="10" Unit="&lt;v.1&gt; °C" Analog="true" Sensor="true" SourceValLow="10" SourceValHigh="100" DestValLow="1" DestValHigh="10"/>
-	<ModbusCmd Title="Set heating power %" Comment="Whole number, 30-100" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>
+	<ModbusCmd Title="Set heating power" Comment="Whole number, 30-100" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>
 	<ModbusCmd Title="Set target temperature °C" Comment="Whole number, 14-28" ModbusAddress="1" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>
 	<ModbusCmd Title="Set setback temperature °C" Comment="Whole number, 12-20" ModbusAddress="2" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>
 	<ModbusCmd Title="Set operating mode" Comment="Whole number, 0-2" ModbusAddress="3" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>

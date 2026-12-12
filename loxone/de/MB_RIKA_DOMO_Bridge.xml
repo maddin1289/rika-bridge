@@ -15,7 +15,7 @@
 	<ModbusCmd Title="Frostschutz aktiv" Comment="" ModbusAddress="11" ModbusCmd="4" ModbusDataType="1" ModbusPollingCycle="10" Unit="&lt;v&gt;" Analog="true" Sensor="true"/>
 	<ModbusCmd Title="Frostschutztemperatur" Comment="" ModbusAddress="12" ModbusCmd="4" ModbusDataType="1" ModbusPollingCycle="10" Unit="&lt;v.1&gt; °C" Analog="true" Sensor="true" SourceValLow="10" SourceValHigh="100" DestValLow="1" DestValHigh="10"/>
 	<ModbusCmd Title="Raumtemperatur" Comment="102,4 = kein Raumfuehler" ModbusAddress="13" ModbusCmd="4" ModbusDataType="1" ModbusPollingCycle="10" Unit="&lt;v.1&gt; °C" Analog="true" Sensor="true" SourceValLow="10" SourceValHigh="100" DestValLow="1" DestValHigh="10"/>
-	<ModbusCmd Title="Heizleistung setzen %" Comment="Ganze Zahl, 30-100" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>
+	<ModbusCmd Title="Heizleistung setzen" Comment="Ganze Zahl, 30-100" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>
 	<ModbusCmd Title="Zieltemperatur setzen °C" Comment="Ganze Zahl, 14-28" ModbusAddress="1" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>
 	<ModbusCmd Title="Absenktemperatur setzen °C" Comment="Ganze Zahl, 12-20" ModbusAddress="2" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>
 	<ModbusCmd Title="Betriebsart setzen" Comment="Ganze Zahl, 0-2" ModbusAddress="3" ModbusCmd="6" ModbusDataType="1" Unit="&lt;v&gt;" Analog="true" Sensor="false"/>
