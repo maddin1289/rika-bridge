@@ -72,7 +72,7 @@ Settable values (whole numbers only, others are rejected with 400):
 | `frostProtectionActive` | 0–1 |
 | `frostProtectionTemperature` | 4–10 °C |
 
-`/api/set` answers 503 while the bridge is not ready, i.e. not all stove values have been received yet or the stove has not answered for 15 seconds.
+`/api/set` answers 503 while the bridge is not ready, i.e. not all stove values have been received yet or the stove has not sent anything for 45 seconds.
 
 Numeric fields in `/api/status` for home automation systems:
 
@@ -110,7 +110,7 @@ Discrete inputs (FC2): 0 ready, 1 linkOk, 2 setBusy, 3 onOff, 4 heatingTimesActi
 
 Two ways:
 
-- **Modbus (one device):** `MB_…xml` contains all sensors and actuators in a single template. Add a Modbus server in Loxone Config (bridge IP, port 502) and import the template below it. The actuator entries of this template are not yet confirmed in Loxone Config.
+- **Modbus (one device):** `MB_…xml` contains all sensors and actuators in a single template. Add a Modbus server in Loxone Config (bridge IP, port 502) and import the template below it. Tested in Loxone Config against the simulator.
 - **HTTP (two devices):** a virtual output (commands) and a virtual HTTP input (status) template, described below.
 
 `loxone/en` and `loxone/de` contain the templates.

@@ -142,10 +142,11 @@ static volatile bool rxCorrupt = false;
 static uint32_t txQuietUntil = 0;
 static uint32_t lastStoveMsgMs = 0;
 
-// The stove answers every poll cycle (~2-3 s). Without an answer for this long the
-// values are stale: report "not ready", refuse /api/set and hold back applies.
+// The stove only sends when a value changed; the status request every STATUS_INTERVAL_MS
+// (30 s) is always answered. Without any message for longer than that plus a margin the
+// values are stale: report "not ready", refuse set commands and hold back applies.
 #ifndef STOVE_FRESH_MS
-#define STOVE_FRESH_MS 15000
+#define STOVE_FRESH_MS (STATUS_INTERVAL_MS + 15000)
 #endif
 static bool stoveFresh() { return millis() - lastStoveMsgMs < STOVE_FRESH_MS; }
 static const uint32_t RX_IDLE_MS = 100;       // end of a stove message
