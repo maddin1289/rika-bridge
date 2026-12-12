@@ -27,6 +27,29 @@
 #include "config.example.h"
 #endif
 
+// Interfaces (all optional, set in config.h): Modbus TCP, MQTT, HTTP API
+#ifndef HTTP_API_ENABLE
+#define HTTP_API_ENABLE 0  // 1 = web server with status page and /api/... (needs API_KEY)
+#endif
+#ifndef MQTT_ENABLE
+#define MQTT_ENABLE 0
+#endif
+#ifndef MQTT_HOST
+#define MQTT_HOST ""
+#endif
+#ifndef MQTT_PORT
+#define MQTT_PORT 1883
+#endif
+#ifndef MQTT_USER
+#define MQTT_USER ""
+#endif
+#ifndef MQTT_PASS
+#define MQTT_PASS ""
+#endif
+#ifndef MQTT_PREFIX
+#define MQTT_PREFIX "rika"
+#endif
+
 #if defined(BRIDGE_USB_DEVICE)
 #include "USB.h"
 #include "USBCDC.h"
@@ -34,7 +57,7 @@
 static USBCDC usbLink;
 #define LINK usbLink
 #define LOG_SERIAL Serial
-#if !defined(BRIDGE_ALLOW_NO_KEY)
+#if HTTP_API_ENABLE && !defined(BRIDGE_ALLOW_NO_KEY)
 static_assert(sizeof(API_KEY) > 1, "Set API_KEY in include/config.h (copy of config.example.h) or build with -DBRIDGE_ALLOW_NO_KEY");
 #endif
 #else
@@ -104,10 +127,13 @@ static const int LOG_LINES = 80;
 static String logBuf[LOG_LINES];
 static int logHead = 0;
 
+static void (*logHook)(const String &) = nullptr;  // set by the MQTT client
+
 static void logLine(const String &s) {
   String line = String(millis() / 1000) + "s " + s;
   logBuf[logHead] = line;
   logHead = (logHead + 1) % LOG_LINES;
+  if (logHook) logHook(line);
 #if defined(LOG_SERIAL)
   LOG_SERIAL.println(line);
 #endif
@@ -311,7 +337,9 @@ static void wifiLoop() {
       wifiBackoff = 30000;
       logLine("WLAN verbunden, IP " + WiFi.localIP().toString() + " RSSI " + String(WiFi.RSSI()));
       if (!mdnsStarted && MDNS.begin(BRIDGE_HOSTNAME)) {
+#if HTTP_API_ENABLE
         MDNS.addService("http", "tcp", 80);
+#endif
         mdnsStarted = true;
       }
     } else {
@@ -1330,6 +1358,210 @@ static void modbusLoop() {
 }
 #endif  // MODBUS_ENABLE
 
+// ---------------------------------------------------------------------------
+// MQTT client (optional, MQTT 3.1.1, QoS 0). The bridge connects out to the broker,
+// so no port is opened on the bridge.
+//   <prefix>/available      "online" / "offline" (retained, last will)
+//   <prefix>/status         status JSON (retained), every 10 s
+//   <prefix>/log            log lines
+//   <prefix>/set/<name>     command, payload = whole number (same names/ranges as the HTTP API)
+//   <prefix>/set_error      reason when a command was rejected
+// ---------------------------------------------------------------------------
+#if MQTT_ENABLE
+static_assert(sizeof(MQTT_HOST) > 1, "Set MQTT_HOST in include/config.h or set MQTT_ENABLE 0");
+
+static WiFiClient mq;
+static bool mqUp = false;        // CONNACK received
+static bool mqInLog = false;
+static uint32_t mqLastTryMs = 0, mqLastRxMs = 0, mqLastPingMs = 0, mqLastStatusMs = 0;
+static uint8_t mqBuf[256];
+static size_t mqLen = 0;
+static size_t mqSkip = 0;        // bytes of an oversized packet still to drop
+
+static void mqPutStr(uint8_t *b, size_t &n, const char *s) {
+  size_t l = strlen(s);
+  b[n++] = (uint8_t)(l >> 8);
+  b[n++] = (uint8_t)(l & 0xff);
+  memcpy(b + n, s, l);
+  n += l;
+}
+static bool mqSendPacket(uint8_t type, const uint8_t *head, size_t headLen, const uint8_t *body, size_t bodyLen) {
+  uint8_t fh[5];
+  size_t n = 0, rem = headLen + bodyLen;
+  fh[n++] = type;
+  do {
+    uint8_t d = rem % 128;
+    rem /= 128;
+    if (rem) d |= 0x80;
+    fh[n++] = d;
+  } while (rem);
+  if (mq.write(fh, n) != n) return false;
+  if (headLen && mq.write(head, headLen) != headLen) return false;
+  if (bodyLen && mq.write(body, bodyLen) != bodyLen) return false;
+  return true;
+}
+static bool mqPublish(const String &topic, const String &payload, bool retain) {
+  if (!mqUp || topic.length() > 120) return false;
+  uint8_t head[130];
+  size_t n = 0;
+  mqPutStr(head, n, topic.c_str());
+  if (!mqSendPacket(retain ? 0x31 : 0x30, head, n, (const uint8_t *)payload.c_str(), payload.length())) {
+    mq.stop();
+    mqUp = false;
+    return false;
+  }
+  return true;
+}
+static void mqLog(const String &line) {
+  if (mqInLog) return;
+  mqInLog = true;
+  mqPublish(String(MQTT_PREFIX) + "/log", line, false);
+  mqInLog = false;
+}
+
+static void mqCommand(const String &name, String v) {
+  String err;
+  const SettableControl *sc = nullptr;
+  for (const auto &s : SETTABLE)
+    if (name == s.name) sc = &s;
+  v.trim();
+  v.replace(",", ".");
+  char *end = nullptr;
+  double d = strtod(v.c_str(), &end);
+  long iv = lround(d);
+  if (!sc) err = name + " not settable";
+  else if (v.length() == 0 || !end || *end != 0 || fabs(d - (double)iv) > 0.001) err = name + " needs a whole number";
+  else if (iv < sc->minApi || iv > sc->maxApi)
+    err = name + " out of range " + String(sc->minApi) + ".." + String(sc->maxApi);
+  else if (state != ST_RUN || !controlsComplete() || !stoveFresh()) err = "bridge not ready";
+  if (err.length()) {
+    mqPublish(String(MQTT_PREFIX) + "/set_error", err, false);
+    return;
+  }
+  beginSet();
+  queueSet(controlIndex(sc->name), iv * sc->scale);
+  setPending = true;
+  setQueuedMs = millis();
+  lastSetResult = "eingereiht";
+  logLine("Schaltbefehl per MQTT eingereiht (" + name + ")");
+}
+
+static void mqHandle(uint8_t type, const uint8_t *p, size_t len) {
+  if ((type & 0xf0) == 0x20) {  // CONNACK
+    if (len >= 2 && p[1] == 0) {
+      mqUp = true;
+      mqPublish(String(MQTT_PREFIX) + "/available", "online", true);
+      uint8_t sub[140];
+      size_t n = 0;
+      sub[n++] = 0;
+      sub[n++] = 1;  // packet id
+      mqPutStr(sub, n, MQTT_PREFIX "/set/#");
+      sub[n++] = 0;  // QoS 0
+      mqSendPacket(0x82, sub, n, nullptr, 0);
+      mqLastStatusMs = 0;
+      logLine("MQTT verbunden");
+    } else {
+      logLine("MQTT: Anmeldung abgelehnt (Code " + String(len >= 2 ? p[1] : -1) + ")");
+      mq.stop();
+    }
+    return;
+  }
+  if ((type & 0xf0) == 0x30) {  // PUBLISH (QoS 0)
+    if (len < 2) return;
+    size_t tl = ((size_t)p[0] << 8) | p[1];
+    if (2 + tl > len) return;
+    String topic, payload;
+    for (size_t k = 0; k < tl; k++) topic += (char)p[2 + k];
+    for (size_t k = 2 + tl; k < len && payload.length() < 24; k++) payload += (char)p[k];
+    String pre = String(MQTT_PREFIX) + "/set/";
+    if (topic.startsWith(pre)) mqCommand(topic.substring(pre.length()), payload);
+  }
+}
+
+static void mqttLoop() {
+  uint32_t now = millis();
+  if (WiFi.status() != WL_CONNECTED) {
+    if (mq.connected()) mq.stop();
+    mqUp = false;
+    return;
+  }
+  if (!mq.connected()) {
+    if (mqUp) logLine("MQTT getrennt");
+    mqUp = false;
+    if (now - mqLastTryMs < 15000 && mqLastTryMs) return;
+    mqLastTryMs = now ? now : 1;
+    mqLen = 0;
+    mqSkip = 0;
+    if (!mq.connect(MQTT_HOST, MQTT_PORT, 1000)) return;
+    mq.setNoDelay(true);
+    uint8_t b[400];
+    size_t n = 0;
+    mqPutStr(b, n, "MQTT");
+    b[n++] = 4;  // protocol level 3.1.1
+    bool auth = sizeof(MQTT_USER) > 1;
+    b[n++] = (uint8_t)(0x02 | 0x04 | 0x20 | (auth ? 0xC0 : 0));  // clean session, will, will retain
+    b[n++] = 0;
+    b[n++] = 60;  // keep alive s
+    mqPutStr(b, n, BRIDGE_HOSTNAME);
+    mqPutStr(b, n, MQTT_PREFIX "/available");
+    mqPutStr(b, n, "offline");
+    if (auth) {
+      mqPutStr(b, n, MQTT_USER);
+      mqPutStr(b, n, MQTT_PASS);
+    }
+    mqSendPacket(0x10, b, n, nullptr, 0);
+    mqLastRxMs = mqLastPingMs = now;
+    return;
+  }
+  // receive
+  while (mq.available()) {
+    int c = mq.read();
+    if (c < 0) break;
+    mqLastRxMs = now;
+    if (mqSkip) {
+      mqSkip--;
+      continue;
+    }
+    if (mqLen < sizeof(mqBuf)) mqBuf[mqLen++] = (uint8_t)c;
+    // complete fixed header?
+    size_t rem = 0, mult = 1, i = 1;
+    bool have = false;
+    for (; i < mqLen && i <= 4; i++) {
+      rem += (size_t)(mqBuf[i] & 0x7f) * mult;
+      mult *= 128;
+      if (!(mqBuf[i] & 0x80)) {
+        have = true;
+        i++;
+        break;
+      }
+    }
+    if (!have) continue;
+    if (i + rem > sizeof(mqBuf)) {  // too large for us: drop it
+      mqSkip = i + rem - mqLen;
+      mqLen = 0;
+      continue;
+    }
+    if (mqLen < i + rem) continue;
+    mqHandle(mqBuf[0], mqBuf + i, rem);
+    mqLen = 0;
+  }
+  if (now - mqLastRxMs > 90000) {  // broker silent
+    mq.stop();
+    mqUp = false;
+    return;
+  }
+  if (!mqUp) return;
+  if (now - mqLastPingMs > 20000) {
+    mqLastPingMs = now;
+    mqSendPacket(0xC0, nullptr, 0, nullptr, 0);
+  }
+  if (now - mqLastStatusMs > 10000 || !mqLastStatusMs) {
+    mqLastStatusMs = now ? now : 1;
+    mqPublish(String(MQTT_PREFIX) + "/status", statusJson(), true);
+  }
+}
+#endif  // MQTT_ENABLE
+
 #if defined(BRIDGE_UART_TEST)
 // test build: exercise the apply path without WLAN/HTTP
 static void testAutoSet() {
@@ -1371,12 +1603,17 @@ void setup() {
   WiFi.setAutoReconnect(true);
   if (String(WIFI_SSID_OVERRIDE).length()) wifiApply(WIFI_SSID_OVERRIDE, WIFI_PASS_OVERRIDE);
 
+#if HTTP_API_ENABLE
   server.on("/", pageRoot);
   server.on("/api/status", apiStatus);
   server.on("/api/get", apiGet);
   server.on("/api/set", apiSet);
   server.on("/api/log", apiLog);
   server.begin();
+#endif
+#if MQTT_ENABLE
+  logHook = mqLog;
+#endif
 #if MODBUS_ENABLE
   mbServer.begin();
 #endif
@@ -1390,7 +1627,12 @@ void loop() {
 #if defined(BRIDGE_UART_TEST)
   testAutoSet();
 #endif
+#if HTTP_API_ENABLE
   server.handleClient();
+#endif
+#if MQTT_ENABLE
+  mqttLoop();
+#endif
 #if MODBUS_ENABLE
   modbusLoop();
 #endif

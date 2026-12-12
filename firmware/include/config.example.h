@@ -11,7 +11,7 @@
 // Hostname (mDNS: http://rika-ofen.local/)
 #define BRIDGE_HOSTNAME "rika-ofen"
 
-// API key. If non-empty, every /api/... call needs &key=<API_KEY>.
+// API key for the HTTP API (only used with HTTP_API_ENABLE 1): every /api/... call needs &key=<API_KEY>.
 // Strongly recommended: without it any device or web page in the LAN can switch the stove.
 #define API_KEY ""
 
@@ -44,3 +44,14 @@
 // Modbus has no authentication: only these IPs may connect (comma separated, e.g. your Miniserver).
 #define MODBUS_ENABLE 0
 #define MODBUS_ALLOWED_IP ""
+
+// HTTP API and status page (port 80). Off by default; needs API_KEY when switched on.
+#define HTTP_API_ENABLE 0
+
+// MQTT client (MQTT 3.1.1, no TLS): status, log and commands via your broker.
+#define MQTT_ENABLE 0
+#define MQTT_HOST ""
+#define MQTT_PORT 1883
+#define MQTT_USER ""
+#define MQTT_PASS ""
+#define MQTT_PREFIX "rika"

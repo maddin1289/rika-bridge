@@ -2,7 +2,7 @@
 
 Control an RIKA DOMO pellet stove from your own network, without the RIKA cloud.
 
-An ESP32-S3 board replaces the stove's Wi-Fi stick. It speaks the stove's USB protocol and offers a small local HTTP API. Templates for the Loxone Miniserver are included.
+An ESP32-S3 board replaces the stove's Wi-Fi stick. It speaks the stove's USB protocol and offers the data in your own network via Modbus TCP, MQTT or an optional HTTP API. Templates for the Loxone Miniserver are included.
 
 > **Unofficial community project.** Not made, endorsed or supported by RIKA. The stove's safety functions remain in the stove controller and are not touched. You use this at your own risk. Keep the original stick so you can switch back at any time.
 
@@ -13,7 +13,7 @@ An ESP32-S3 board replaces the stove's Wi-Fi stick. It speaks the stove's USB pr
 The stove (software 2.29) acts as USB host. Its Wi-Fi stick is a USB CDC device that exchanges plain-text messages with the stove and relays them to the cloud. This bridge is a USB CDC device as well, but keeps everything local:
 
 ```
-RIKA DOMO  ──USB──  ESP32-S3 bridge  ──Wi-Fi──  HTTP API  ──  Loxone / browser / scripts
+RIKA DOMO  ──USB──  ESP32-S3 bridge  ──Wi-Fi──  Modbus TCP / MQTT / HTTP  ──  Loxone, Home Assistant, ioBroker, scripts
 ```
 
 - The bridge registers with the stove, polls controls and sensors every few seconds and keeps a copy.
@@ -33,7 +33,10 @@ The protocol is described in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 Requires [PlatformIO](https://platformio.org/).
 
 1. Copy `firmware/include/config.example.h` to `firmware/include/config.h`.
-2. Set `API_KEY` to a random string (letters and digits). The S3 build refuses to compile without a key.
+2. Switch on the interfaces you need (all are off by default):
+   - `MODBUS_ENABLE 1` and `MODBUS_ALLOWED_IP` for Loxone or other Modbus clients
+   - `MQTT_ENABLE 1` with `MQTT_HOST`, `MQTT_USER`, `MQTT_PASS` for a broker
+   - `HTTP_API_ENABLE 1` with `API_KEY` (random letters and digits) for the status page and HTTP API. The S3 build refuses to compile the HTTP API without a key.
 3. Build and flash the S3 firmware over the **UART/COM** port:
 
    ```
@@ -45,11 +48,25 @@ Requires [PlatformIO](https://platformio.org/).
 5. Enter your Wi-Fi in the stove menu as usual. The bridge joins the network as `rika-ofen`.
 6. Give it a fixed IP address in your router (DHCP reservation).
 
-`config.h` is excluded from Git. Never publish it: it holds your API key and possibly Wi-Fi credentials.
+`config.h` is excluded from Git. Never publish it: it holds your keys, broker password and possibly Wi-Fi credentials.
 
-## HTTP API
+## MQTT (optional)
 
-Every call needs `key=<API_KEY>`. Without a valid key the bridge answers 403.
+The bridge connects out to your broker, so it opens no port for this. MQTT 3.1.1, QoS 0, no TLS.
+
+| Topic | Content |
+|---|---|
+| `rika/available` | `online` / `offline` (retained, last will) |
+| `rika/status` | status JSON with bridge state, all controls and sensors (retained, every 10 s) |
+| `rika/log` | log lines (German) |
+| `rika/set/<name>` | command, payload is a whole number, e.g. `rika/set/heatingPower` = `70` |
+| `rika/set_error` | reason when a command was rejected |
+
+Names and ranges are the same as in the table of settable values below. The prefix `rika` can be changed with `MQTT_PREFIX`. Give the bridge its own broker user that may only use this prefix.
+
+## HTTP API (optional)
+
+Off by default. With `HTTP_API_ENABLE 0` no web server is started. Every call needs `key=<API_KEY>`. Without a valid key the bridge answers 403.
 
 | Endpoint | Purpose |
 |---|---|
@@ -142,8 +159,10 @@ For network tests set `WIFI_SSID_OVERRIDE` and `WIFI_PASS_OVERRIDE` in `config.h
 
 ## Security
 
-- Set an API key. Without it any device or web page in your network can switch the stove.
-- The API is plain HTTP for use in your home network. Do not expose it to the internet.
+- The HTTP API needs an API key. Without it any device or web page in your network could switch the stove.
+- Switch on only the interfaces you use. With Modbus or MQTT alone the bridge runs no web server.
+- Modbus has no authentication: the bridge accepts Modbus connections from `MODBUS_ALLOWED_IP` only.
+- MQTT and HTTP are unencrypted and meant for your home network. Do not expose the bridge to the internet.
 - The stove's Wi-Fi password is never logged or shown by the bridge.
 
 ## License
