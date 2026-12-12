@@ -1,0 +1,16 @@
+# personal configuration: API key, Wi-Fi credentials
+firmware/include/config.h
+sim_wifi.json
+
+# build output
+.pio/
+.vscode/
+__pycache__/
+*.pyc
+
+# personal Loxone copies with IP and key
+loxone/persoenlich/
+loxone/personal/
+
+# logs
+*.log
