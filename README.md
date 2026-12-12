@@ -127,10 +127,12 @@ Discrete inputs (FC2): 0 ready, 1 linkOk, 2 setBusy, 3 onOff, 4 heatingTimesActi
 
 Two ways:
 
-- **Modbus (one device):** `MB_…xml` contains all sensors and actuators in a single template. Add a Modbus server in Loxone Config (bridge IP, port 502) and import the template below it. Tested in Loxone Config against the simulator.
+- **Modbus (one device, recommended):** `MB_….LxAddon` contains all sensors and actuators in a single template. Double-click the `.LxAddon` file to add it to Loxone Config, add a Modbus server (bridge IP, port 502) and insert the template below it as a predefined device. Tested in Loxone Config against the simulator.
 - **HTTP (two devices):** a virtual output (commands) and a virtual HTTP input (status) template, described below.
 
-`loxone/en` and `loxone/de` contain the templates.
+`loxone/en` and `loxone/de` contain the templates. Every template comes in two formats with the same content: `.LxAddon` (package as used by the Loxone Library, opens in Loxone Config with a double-click) and `.xml` (for "Import template").
+
+HTTP variant (needs `HTTP_API_ENABLE 1`):
 
 1. Loxone Config → Virtual Outputs → Predefined devices → Import template → `VO_…xml`
 2. Virtual Inputs → Import template → `VIU_…xml`
