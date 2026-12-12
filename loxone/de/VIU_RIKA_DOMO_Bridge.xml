@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<VirtualInHttp Title="RIKA DOMO Bridge Status (inoffiziell)" Comment="Liest /api/status der Eigenbau-Bridge. Inoffiziell, Nutzung auf eigene Gefahr. BRIDGE_IP und DEIN_SCHLUESSEL ersetzen." Address="http://BRIDGE_IP/api/status?key=DEIN_SCHLUESSEL" HintText="" PollingTime="10">
+<VirtualInHttp Title="RIKA Bridge Status (inoffiziell)" Comment="Liest /api/status der Eigenbau-Bridge. Inoffiziell, Nutzung auf eigene Gefahr. BRIDGE_IP und DEIN_SCHLUESSEL ersetzen." Address="http://BRIDGE_IP/api/status?key=DEIN_SCHLUESSEL" HintText="" PollingTime="10">
 	<Info templateType="2" minVersion="11000000"/>
 	<VirtualInHttpCmd Title="Bridge bereit" Comment="1 = Ofenwerte vollstaendig, Schalten moeglich" Check="\i&quot;ready&quot;:\i\v" Signed="false" Analog="false" SourceValLow="0" DestValLow="0" SourceValHigh="1" DestValHigh="1" DefVal="0" MinVal="0" MaxVal="1" Unit="" HintText=""/>
 	<VirtualInHttpCmd Title="USB-Verbindung zum Ofen" Comment="1 = Ofen erkannt" Check="\i&quot;linkOk&quot;:\i\v" Signed="false" Analog="false" SourceValLow="0" DestValLow="0" SourceValHigh="1" DestValHigh="1" DefVal="0" MinVal="0" MaxVal="1" Unit="" HintText=""/>

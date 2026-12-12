@@ -1,4 +1,4 @@
-# RIKA DOMO local bridge (unofficial)
+# RIKA Bridge (unofficial)
 
 Control an RIKA DOMO pellet stove from your own network, without the RIKA cloud.
 

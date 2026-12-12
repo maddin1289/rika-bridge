@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<VirtualOut Title="RIKA DOMO DIY Bridge (unofficial)" Comment="Unofficial DIY ESP32-S3 USB bridge replacing the firenet stick. Not affiliated with RIKA. Use at your own risk. Replace BRIDGE_IP and YOUR_API_KEY in the address." Address="http://BRIDGE_IP/api/set?key=YOUR_API_KEY" CmdInit="" CloseAfterSend="true" CmdSep="">
+<VirtualOut Title="RIKA Bridge (unofficial)" Comment="Unofficial DIY ESP32-S3 USB bridge replacing the firenet stick. Not affiliated with RIKA. Use at your own risk. Replace BRIDGE_IP and YOUR_API_KEY in the address." Address="http://BRIDGE_IP/api/set?key=YOUR_API_KEY" CmdInit="" CloseAfterSend="true" CmdSep="">
 	<Info templateType="3" minVersion="11000000"/>
 	<VirtualOutCmd Title="Stove ON (pulse)" Comment="Switches the stove on (onOff=1). Connect a pulse only." CmdOnMethod="GET" CmdOffMethod="GET" CmdOn="&amp;onOff=1" CmdOnHTTP="" CmdOnPost="" CmdOff="" CmdOffHTTP="" CmdOffPost="" CmdAnswer="" HintText="" Analog="false" Repeat="0" RepeatRate="0"/>
 	<VirtualOutCmd Title="Stove OFF (pulse)" Comment="Switches the stove off (onOff=0). Connect a pulse only." CmdOnMethod="GET" CmdOffMethod="GET" CmdOn="&amp;onOff=0" CmdOnHTTP="" CmdOnPost="" CmdOff="" CmdOffHTTP="" CmdOffPost="" CmdAnswer="" HintText="" Analog="false" Repeat="0" RepeatRate="0"/>

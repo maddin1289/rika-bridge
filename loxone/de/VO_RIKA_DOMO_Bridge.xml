@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<VirtualOut Title="RIKA DOMO Bridge (inoffiziell)" Comment="Eigenbau-Bridge statt firenet-Stick. Inoffiziell, keine RIKA-Software, Nutzung auf eigene Gefahr. In der Adresse BRIDGE_IP und DEIN_SCHLUESSEL ersetzen." Address="http://BRIDGE_IP/api/set?key=DEIN_SCHLUESSEL" CmdInit="" CloseAfterSend="true" CmdSep="">
+<VirtualOut Title="RIKA Bridge (inoffiziell)" Comment="Eigenbau-Bridge statt firenet-Stick. Inoffiziell, keine RIKA-Software, Nutzung auf eigene Gefahr. In der Adresse BRIDGE_IP und DEIN_SCHLUESSEL ersetzen." Address="http://BRIDGE_IP/api/set?key=DEIN_SCHLUESSEL" CmdInit="" CloseAfterSend="true" CmdSep="">
 	<Info templateType="3" minVersion="11000000"/>
 	<VirtualOutCmd Title="Ofen EIN (Impuls)" Comment="Schaltet den Ofen ein (onOff=1). Nur Impuls anschliessen." CmdOnMethod="GET" CmdOffMethod="GET" CmdOn="&amp;onOff=1" CmdOnHTTP="" CmdOnPost="" CmdOff="" CmdOffHTTP="" CmdOffPost="" CmdAnswer="" HintText="" Analog="false" Repeat="0" RepeatRate="0"/>
 	<VirtualOutCmd Title="Ofen AUS (Impuls)" Comment="Schaltet den Ofen aus (onOff=0). Nur Impuls anschliessen." CmdOnMethod="GET" CmdOffMethod="GET" CmdOn="&amp;onOff=0" CmdOnHTTP="" CmdOnPost="" CmdOff="" CmdOffHTTP="" CmdOffPost="" CmdAnswer="" HintText="" Analog="false" Repeat="0" RepeatRate="0"/>

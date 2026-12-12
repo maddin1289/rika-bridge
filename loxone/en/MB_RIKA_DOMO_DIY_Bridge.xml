@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Modbus Title="RIKA DOMO DIY Bridge Modbus (unofficial)" Comment="Unofficial DIY ESP32-S3 USB bridge. Not affiliated with RIKA. Use at your own risk. Modbus server: bridge IP, port 502." Channel="1">
+<Modbus Title="RIKA Bridge Modbus (unofficial)" Comment="Unofficial DIY ESP32-S3 USB bridge. Not affiliated with RIKA. Use at your own risk. Modbus server: bridge IP, port 502." Channel="1">
 	<Info templateType="7" minVersion="13000726"/>
 	<ModbusCmd Title="Bridge ready" Comment="" ModbusCmd="4" ModbusDataType="1" ModbusPollingCycle="10" Unit="&lt;v&gt;" Analog="true" Sensor="true"/>
 	<ModbusCmd Title="USB link to stove" Comment="" ModbusAddress="1" ModbusCmd="4" ModbusDataType="1" ModbusPollingCycle="10" Unit="&lt;v&gt;" Analog="true" Sensor="true"/>

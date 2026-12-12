@@ -1,4 +1,4 @@
-// RIKA DOMO local bridge
+// RIKA Bridge
 // Replaces the firenet stick: talks the stove's USB-CDC text protocol and offers a
 // local HTTP API (for Loxone) instead of the RIKA cloud.
 //
@@ -1354,7 +1354,7 @@ void setup() {
   usbLink.onEvent(ARDUINO_USB_CDC_RX_OVERFLOW_EVENT, onUsbEvent);
   usbLink.begin();
   usbLink.setRxBufferSize(4096);
-  USB.productName("RIKA local bridge");
+  USB.productName("RIKA Bridge");
   USB.manufacturerName("DIY");
   USB.begin();
 #else

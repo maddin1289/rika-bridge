@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<VirtualInHttp Title="RIKA DOMO DIY Bridge status (unofficial)" Comment="Polls /api/status of the unofficial DIY bridge. Not affiliated with RIKA. Use at your own risk. Replace BRIDGE_IP and YOUR_API_KEY in the address." Address="http://BRIDGE_IP/api/status?key=YOUR_API_KEY" HintText="" PollingTime="10">
+<VirtualInHttp Title="RIKA Bridge status (unofficial)" Comment="Polls /api/status of the unofficial DIY bridge. Not affiliated with RIKA. Use at your own risk. Replace BRIDGE_IP and YOUR_API_KEY in the address." Address="http://BRIDGE_IP/api/status?key=YOUR_API_KEY" HintText="" PollingTime="10">
 	<Info templateType="2" minVersion="11000000"/>
 	<VirtualInHttpCmd Title="Bridge ready" Comment="1 = all stove values received, commands accepted" Check="\i&quot;ready&quot;:\i\v" Signed="false" Analog="false" SourceValLow="0" DestValLow="0" SourceValHigh="1" DestValHigh="1" DefVal="0" MinVal="0" MaxVal="1" Unit="" HintText=""/>
 	<VirtualInHttpCmd Title="USB link to stove" Comment="1 = stove connected" Check="\i&quot;linkOk&quot;:\i\v" Signed="false" Analog="false" SourceValLow="0" DestValLow="0" SourceValHigh="1" DestValHigh="1" DefVal="0" MinVal="0" MaxVal="1" Unit="" HintText=""/>
