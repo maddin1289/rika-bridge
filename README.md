@@ -1,6 +1,6 @@
-**English** | [Deutsch](README.de.md)
-
 # RIKA Bridge (unofficial)
+
+> 🇩🇪 **Deutsche Anleitung: [README.de.md](README.de.md)**
 
 Control an RIKA DOMO pellet stove from your own network, without the RIKA cloud.
 

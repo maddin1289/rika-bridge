@@ -1,6 +1,6 @@
-[English](README.md) | **Deutsch**
-
 # RIKA Bridge (inoffiziell)
+
+> 🇬🇧 **English version: [README.md](README.md)**
 
 Einen RIKA DOMO Pelletofen aus dem eigenen Netz steuern, ohne die RIKA-Cloud.
 
