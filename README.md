@@ -8,7 +8,7 @@ An ESP32-S3 board replaces the stove's Wi-Fi stick. It speaks the stove's USB pr
 
 > **Unofficial community project.** Not made, endorsed or supported by RIKA. The stove's safety functions remain in the stove controller and are not touched. You use this at your own risk. Keep the original stick so you can switch back at any time.
 
-> **Status: experimental.** Tested against the included stove simulator only. A test on a real stove is still pending. Control names and sensor meanings are not yet confirmed on the stove display.
+> **Status: early, tested on one stove.** Runs on an RIKA DOMO (software 2.29) since December 2026. Registration, Wi-Fi from the stove menu, reading all values and setting the heating power are confirmed on the stove display. Confirmed so far: `operatingMode` 0 = manual, `heatingPower` in %, `onOff` 1 = on. Not yet confirmed: operating modes 1 and 2 and most sensors. Other RIKA models and software versions are untested.
 
 ## How it works
 
@@ -29,6 +29,20 @@ The protocol is described in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 - ESP32-S3-DevKitC-1 (tested build: N16R8, 16 MB flash). The board needs native USB.
 - Connect the stove to the USB-C port labelled **USB** (native USB/OTG), not the one labelled UART/COM.
 - Classic ESP32 boards (WROOM-32 with a USB-UART chip) cannot act as USB device and do not work on the stove. They are useful as test board with the simulator.
+- The bridge is powered by the stove's USB port. The S3 starts Wi-Fi with reduced transmit power (`WIFI_TX_POWER_START`), because the start-up current spike can trigger a brownout reset on weak USB supplies.
+
+### Status LED
+
+The RGB LED of the DevKitC-1 (GPIO48, set `STATUS_LED_PIN 38` for board revision 1.1) shows the state:
+
+| LED | Meaning |
+|---|---|
+| red | no Wi-Fi |
+| blue | Wi-Fi ok, no stove on USB |
+| yellow | stove connected, registering or no recent answer |
+| green | ready |
+| green blinking | command in progress |
+| red blinking (10 s) | last command not accepted |
 
 ## Build and flash
 
@@ -83,7 +97,7 @@ Settable values (whole numbers only, others are rejected with 400):
 | Name | Range |
 |---|---|
 | `onOff` | 0–1 |
-| `operatingMode` | 0–2 (0 manual, 1 automatic, 2 comfort, to be confirmed) |
+| `operatingMode` | 0–2 (0 manual – confirmed; 1 automatic, 2 comfort – to be confirmed) |
 | `heatingPower` | 30–100 % |
 | `targetTemperature` | 14–28 °C |
 | `setBackTemperature` | 12–20 °C |
@@ -100,7 +114,7 @@ Numeric fields in `/api/status` for home automation systems:
 - `setBusy`: 1 = a command is queued or being verified
 - `setResultCode`: 0 none, 1 in progress, 2 confirmed by the stove, 3 not accepted, 4 unverified, 5 discarded
 
-Temperatures in `controls` and sensor `s00` (room temperature, to be confirmed) are in tenths of a degree. 1024 means no room sensor.
+Temperatures in `controls` and sensor `s00` (room temperature, plausible on the test stove) are in tenths of a degree. 1024 means no room sensor.
 
 ## Modbus TCP (optional)
 
@@ -140,11 +154,17 @@ HTTP variant (needs `HTTP_API_ENABLE 1`):
 2. Virtual Inputs → Import template → `VIU_…xml`
 3. In each device's address, replace `BRIDGE_IP` and the key placeholder with your values. The key is entered only once per device.
 
+Recommended setup for the app (tested):
+
+- **On/off:** a *Switch* block. Connect its pulse outputs "On" to "Stove ON (pulse)" and "Off" to "Stove OFF (pulse)". Keep remanence on. The switch only knows what was switched through it; the real state is the sensor "Stove on".
+- **Heating power:** an analog virtual input as slider, minimum 30, maximum 100, step 5, "Default value at start" off, connected to "Set heating power". Applies in manual mode.
+- Show the stove values (stove on, heating power, room temperature) directly from the sensors.
+
 Notes:
 
 - Use "Stove ON" and "Stove OFF" as pulses only, so that a Miniserver restart can never switch the stove off.
 - Loxone only polls Modbus sensors that are used in the program.
-- For "Set operating mode", 0 is a valid value (manual). Connect this actuator only to a block that keeps its value across a restart.
+- Do not leave actuators unconnected on a page: Loxone writes their value (0) when the program is loaded. The bridge rejects 0 for heating power and temperatures, but for "Set operating mode" 0 is valid (manual) and switches the stove to manual. This was observed on the test stove.
 
 ## Testing without a stove
 

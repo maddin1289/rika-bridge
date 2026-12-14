@@ -8,7 +8,7 @@ Ein ESP32-S3-Board ersetzt den WLAN-Stick des Ofens. Es spricht das USB-Protokol
 
 > **Inoffizielles Community-Projekt.** Nicht von RIKA hergestellt, geprüft oder unterstützt. Die Sicherheitsfunktionen des Ofens bleiben in der Ofensteuerung und werden nicht angefasst. Die Nutzung erfolgt auf eigene Gefahr. Den Originalstick aufbewahren, damit jederzeit zurückgewechselt werden kann.
 
-> **Stand: experimentell.** Bisher nur gegen den mitgelieferten Ofen-Simulator getestet. Der Test am echten Ofen steht noch aus. Die Namen der Stellwerte und die Bedeutung der Sensoren sind noch nicht mit der Anzeige am Ofen abgeglichen.
+> **Stand: früh, an einem Ofen getestet.** Läuft seit Dezember 2026 an einem RIKA DOMO (Software 2.29). Anmeldung, WLAN aus dem Ofenmenü, Lesen aller Werte und Stellen der Heizleistung sind an der Ofenanzeige bestätigt. Bisher bestätigt: `operatingMode` 0 = Manuell, `heatingPower` in %, `onOff` 1 = ein. Noch nicht bestätigt: Betriebsarten 1 und 2 und die meisten Sensoren. Andere RIKA-Modelle und Software-Stände sind ungetestet.
 
 ## Funktionsweise
 
@@ -29,6 +29,20 @@ Das Protokoll ist in [docs/PROTOCOL.md](docs/PROTOCOL.md) beschrieben (englisch)
 - ESP32-S3-DevKitC-1 (getestete Ausführung: N16R8, 16 MB Flash). Das Board braucht natives USB.
 - Der Ofen kommt an den USB-C-Anschluss mit der Beschriftung **USB** (natives USB/OTG), nicht an den mit UART/COM.
 - Klassische ESP32-Boards (WROOM-32 mit USB-UART-Chip) können kein USB-Gerät sein und funktionieren am Ofen nicht. Als Testboard mit dem Simulator sind sie brauchbar.
+- Die Bridge bekommt ihren Strom aus dem USB-Anschluss des Ofens. Das S3 startet das WLAN mit verringerter Sendeleistung (`WIFI_TX_POWER_START`), weil der Stromstoß beim Start an schwachen USB-Anschlüssen sonst einen Unterspannungs-Neustart auslösen kann.
+
+### Status-LED
+
+Die RGB-LED des DevKitC-1 (GPIO48, bei Board-Revision 1.1 `STATUS_LED_PIN 38` setzen) zeigt den Zustand:
+
+| LED | Bedeutung |
+|---|---|
+| rot | kein WLAN |
+| blau | WLAN ok, kein Ofen am USB |
+| gelb | Ofen verbunden, Anmeldung läuft oder keine aktuelle Antwort |
+| grün | bereit |
+| grün blinkend | Schaltbefehl läuft |
+| rot blinkend (10 s) | letzter Befehl nicht übernommen |
 
 ## Bauen und Flashen
 
@@ -83,7 +97,7 @@ Setzbare Werte (nur ganze Zahlen, alles andere wird mit 400 abgelehnt):
 | Name | Bedeutung | Bereich |
 |---|---|---|
 | `onOff` | Ofen aus/ein | 0–1 |
-| `operatingMode` | Betriebsart | 0–2 (0 Manuell, 1 Automatik, 2 Komfort, noch zu bestätigen) |
+| `operatingMode` | Betriebsart | 0–2 (0 Manuell – bestätigt; 1 Automatik, 2 Komfort – noch zu bestätigen) |
 | `heatingPower` | Heizleistung | 30–100 % |
 | `targetTemperature` | Zieltemperatur | 14–28 °C |
 | `setBackTemperature` | Absenktemperatur | 12–20 °C |
@@ -100,7 +114,7 @@ Zahlenfelder in `/api/status` für Hausautomations-Systeme:
 - `setBusy`: 1 = ein Befehl ist eingereiht oder wird geprüft
 - `setResultCode`: 0 keiner, 1 läuft, 2 vom Ofen bestätigt, 3 nicht übernommen, 4 ungeprüft, 5 verworfen
 
-Temperaturen in `controls` und der Sensor `s00` (Raumtemperatur, noch zu bestätigen) sind in Zehntelgrad angegeben. 1024 bedeutet: kein Raumfühler.
+Temperaturen in `controls` und der Sensor `s00` (Raumtemperatur, am Testofen plausibel) sind in Zehntelgrad angegeben. 1024 bedeutet: kein Raumfühler.
 
 ## Modbus TCP (optional)
 
@@ -140,11 +154,17 @@ HTTP-Variante (braucht `HTTP_API_ENABLE 1`):
 2. Virtuelle Eingänge → Vorlage importieren → `VIU_…xml`
 3. In der Adresse beider Geräte `BRIDGE_IP` und den Platzhalter für den Schlüssel durch die eigenen Werte ersetzen. Der Schlüssel wird pro Gerät nur einmal eingetragen.
 
+Empfohlene Einrichtung für die App (getestet):
+
+- **Ein/Aus:** ein Baustein *Schalter*. Seinen Impuls-Ausgang „Ein“ mit „Ofen EIN (Impuls)“ verbinden, „Aus“ mit „Ofen AUS (Impuls)“. Remanenz eingeschaltet lassen. Der Schalter kennt nur, was über ihn geschaltet wurde; den echten Zustand zeigt der Sensor „Ofen ein“.
+- **Heizleistung:** ein analoger virtueller Eingang als Schieberegler, Minimum 30, Maximum 100, Schrittweite 5, „Standardwert bei Start“ aus, verbunden mit „Heizleistung setzen“. Wirkt im manuellen Betrieb.
+- Die Ofenwerte (Ofen ein, Heizleistung, Raumtemperatur) direkt über die Sensoren anzeigen.
+
 Hinweise:
 
 - „Ofen EIN“ und „Ofen AUS“ nur als Impuls verwenden, damit ein Neustart des Miniservers den Ofen nie ausschalten kann.
 - Loxone fragt nur Modbus-Sensoren ab, die im Programm verwendet werden.
-- Bei „Betriebsart setzen“ ist 0 ein gültiger Wert (Manuell). Den Aktor nur mit einem Baustein beschalten, der seinen Wert nach einem Neustart behält.
+- Aktoren nicht unbeschaltet auf einer Seite liegen lassen: Loxone schreibt beim Laden des Programms ihren Wert (0). Bei Heizleistung und Temperaturen lehnt die Bridge die 0 ab, bei „Betriebsart setzen“ ist 0 aber gültig (Manuell) und stellt den Ofen auf Manuell. Das ist am Testofen so passiert.
 
 ## Testen ohne Ofen
 

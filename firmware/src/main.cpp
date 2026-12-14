@@ -49,6 +49,9 @@
 #ifndef MQTT_PREFIX
 #define MQTT_PREFIX "rika"
 #endif
+#ifndef WIFI_TX_POWER_START
+#define WIFI_TX_POWER_START WIFI_POWER_15dBm  // S3 only, see wifiBegin()
+#endif
 
 #if defined(BRIDGE_USB_DEVICE)
 #include "USB.h"
@@ -316,6 +319,11 @@ static void wifiBegin() {
   WiFi.disconnect();
   delay(20);
   WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+#if defined(BRIDGE_USB_DEVICE)
+  // the S3 draws a current spike while the radio starts; on weak USB supplies this
+  // triggers the brownout reset. Lower transmit power avoids that.
+  WiFi.setTxPower(WIFI_TX_POWER_START);
+#endif
   wifiLastBegin = millis();
 }
 
@@ -1581,6 +1589,61 @@ static void testAutoSet() {
 #endif
 
 // ---------------------------------------------------------------------------
+// Status LED (RGB LED on the ESP32-S3-DevKitC-1; GPIO48 on v1.0, GPIO38 on v1.1)
+//   red            no Wi-Fi
+//   blue           Wi-Fi ok, no stove on USB
+//   yellow         stove connected, registering / no recent answer
+//   green          ready
+//   green blinking command in progress
+//   red blinking   last command not accepted (for 10 s)
+// ---------------------------------------------------------------------------
+#ifndef STATUS_LED_PIN
+#if defined(BRIDGE_USB_DEVICE)
+#define STATUS_LED_PIN 48
+#else
+#define STATUS_LED_PIN -1
+#endif
+#endif
+#ifndef STATUS_LED_BRIGHTNESS
+#define STATUS_LED_BRIGHTNESS 24  // 0..255, low to keep current and glare down
+#endif
+#if STATUS_LED_PIN >= 0
+static void ledLoop() {
+  static uint32_t lastMs = 0, failSinceMs = 0;
+  static int lastCode = 0;
+  static uint32_t lastColor = 0xFFFFFFFF;
+  uint32_t now = millis();
+  if (now - lastMs < 100) return;
+  lastMs = now;
+  int code = setResultCode();
+  if (code != lastCode) {
+    if (code == 3 || code == 5) failSinceMs = now ? now : 1;
+    lastCode = code;
+  }
+  bool blinkOn = (now / 300) % 2;
+  uint8_t r = 0, g = 0, b = 0;
+  if (failSinceMs && now - failSinceMs < 10000) {
+    if (blinkOn) r = 1;
+  } else if (WiFi.status() != WL_CONNECTED) {
+    r = 1;
+  } else if (!linkUp()) {
+    b = 1;
+  } else if (!(state == ST_RUN && controlsComplete() && stoveFresh())) {
+    r = 1; g = 1;
+  } else if (setPending || verifyPending) {
+    if (blinkOn) g = 1;
+  } else {
+    g = 1;
+  }
+  uint32_t color = (r << 16) | (g << 8) | b;
+  if (color == lastColor) return;
+  lastColor = color;
+  const uint8_t L = STATUS_LED_BRIGHTNESS;
+  neopixelWrite(STATUS_LED_PIN, r ? L : 0, g ? (r ? L * 2 / 3 : L) : 0, b ? L : 0);
+}
+#endif
+
+// ---------------------------------------------------------------------------
 void setup() {
 #if defined(BRIDGE_USB_DEVICE)
   LOG_SERIAL.begin(115200);
@@ -1599,6 +1662,9 @@ void setup() {
 #endif
   logLine("RIKA Bridge Start");
   WiFi.mode(WIFI_STA);
+#if defined(BRIDGE_USB_DEVICE)
+  WiFi.setTxPower(WIFI_TX_POWER_START);
+#endif
   WiFi.setHostname(BRIDGE_HOSTNAME);
   WiFi.setAutoReconnect(true);
   if (String(WIFI_SSID_OVERRIDE).length()) wifiApply(WIFI_SSID_OVERRIDE, WIFI_PASS_OVERRIDE);
@@ -1635,6 +1701,9 @@ void loop() {
 #endif
 #if MODBUS_ENABLE
   modbusLoop();
+#endif
+#if STATUS_LED_PIN >= 0
+  ledLoop();
 #endif
   delay(1);
 }
